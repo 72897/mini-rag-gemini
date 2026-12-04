@@ -1,6 +1,6 @@
 import streamlit as st
-import google.generativeai as genai
 from dotenv import load_dotenv
+from google import genai
 import hashlib
 import os
 
@@ -14,9 +14,7 @@ load_dotenv()
 
 # Gemini Config
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-genai.configure(api_key=GEMINI_API_KEY)
-MODEL_NAME = "models/gemini-3-flash-preview"
-model = genai.GenerativeModel(MODEL_NAME)
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 
 # Streamlit UI Config
 st.set_page_config(page_title="Mini RAG App", layout="wide")
@@ -29,13 +27,17 @@ if not GEMINI_API_KEY:
     st.stop()
 
 
-@st.cache_resource(show_spinner=False)
+client = genai.Client(api_key=GEMINI_API_KEY)
+embedding_model = st.cache_resource(get_embedding_model, show_spinner=False)
+
+
+@st.cache_resource(show_spinner=False, max_entries=5)
 def build_vector_db(file_path, file_hash):
     # file_hash keeps a new file with the same name from reusing the old index
     chunks = chunk_documents(load_document(file_path))
     if not chunks:
         return None
-    return create_vector_store(chunks, get_embedding_model())
+    return create_vector_store(chunks, embedding_model())
 
 
 # Initialize Chat History
@@ -80,11 +82,13 @@ if uploaded_file:
 
         for i, doc in enumerate(retrieved_docs):
             context_text += f"\nSource {i+1}:\n{doc.page_content}\n"
-            sources.append(doc.metadata.get("source", "Uploaded Document"))
+            page = doc.metadata.get("page")
+            name = os.path.basename(doc.metadata.get("source", "Uploaded document"))
+            sources.append((name if page is None else f"{name}, page {page + 1}", doc.page_content))
 
         # Build chat history string
         history_text = ""
-        for chat in st.session_state.chat_history:
+        for chat in st.session_state.chat_history[-6:]:
             history_text += f"User: {chat['question']}\nAssistant: {chat['answer']}\n"
 
         # Final RAG Prompt
@@ -113,9 +117,13 @@ Rules:
 
         # Gemini Response
         with st.spinner("Generating answer..."):
-            response = model.generate_content(prompt)
+            try:
+                response = client.models.generate_content(model=MODEL_NAME, contents=prompt)
+            except Exception as error:
+                st.error(f"Gemini could not answer: {error}")
+                st.stop()
 
-        answer_text = response.text
+        answer_text = response.text or "Gemini gave no answer. Try asking in another way."
 
         # Save to chat history
         st.session_state.chat_history.append({
@@ -129,12 +137,23 @@ Rules:
 
         # Display Sources
         st.subheader("Sources Used")
-        for i, src in enumerate(sources):
-            st.write(f"Source {i+1}: {src}")
+        for i, (name, passage) in enumerate(sources):
+            with st.expander(f"Source {i + 1}: {name}"):
+                st.write(passage)
 
     # Display Chat History
     if st.session_state.chat_history:
         st.subheader("Conversation History")
+
+        left, right = st.columns(2)
+        left.download_button(
+            "Download as Markdown",
+            "\n\n".join(f"**You:** {c['question']}\n\n{c['answer']}" for c in st.session_state.chat_history),
+            file_name="conversation.md",
+        )
+        if right.button("Clear conversation"):
+            st.session_state.chat_history = []
+            st.rerun()
 
         for i, chat in enumerate(reversed(st.session_state.chat_history)):
             st.markdown(f"### User {len(st.session_state.chat_history)-i}")
