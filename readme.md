@@ -1,213 +1,71 @@
-# Mini RAG Application (Gemini + Streamlit)
-Hi, this readme is developed by gpt , I just made it understand about how my project works.
-A production-style **Retrieval-Augmented Generation (RAG)** system that allows users to upload documents and ask context-aware questions using Google's Gemini LLM. The application performs semantic search over uploaded documents and generates grounded answers with citations and chat memory support.
+# Mini RAG
 
----
+Upload a PDF or text file and ask questions about it. Each answer shows the parts of the file it came from.
 
-## 🚀 Live Demo URL
+## The problem it solves
 
-👉 **Live App:** [https://mini-rag-gemini-3fabd7ffddttqhb9wdkrfk.streamlit.app/](https://mini-rag-gemini-3fabd7ffddttqhb9wdkrfk.streamlit.app/)
-👉 **GitHub Repo:** [https://github.com/72897/mini-rag-gemini](https://github.com/72897/mini-rag-gemini)
-👉 **Resume:** [https://drive.google.com/file/d/19_pj8lsnp9PKMQcZ51wucB5b6SfLESnZ/view?usp=sharing](https://drive.google.com/file/d/19_pj8lsnp9PKMQcZ51wucB5b6SfLESnZ/view?usp=sharing)
+Reading a long document to find one fact is slow, and searching for a word fails when the document uses a different one. A general chatbot answers anyway, even when it has never seen the document.
 
----
+**What users run into**
 
-## ✅ Features
+- Word search misses the same idea in other words
+- Chatbots make up answers that are not in the document
+- Without a source, every answer has to be checked by hand
+- Follow-up questions lose the context
 
-* PDF and TXT document upload
-* Automatic text chunking
-* Sentence Transformer embeddings
-* FAISS vector database for semantic search
-* Gemini 3 Flash LLM integration
-* Source-based answers with inline citations
-* Multi-turn chat history (conversation memory)
-* Streamlit interactive UI
+## Features
 
----
+- PDF and text files
+- Search by meaning instead of by exact word
+- Answers with the source passages
+- Chat history for follow-up questions
+- While the app runs, the same file is prepared only once
 
-## 🛠 Tech Stack
+## Built with
 
-* **Frontend UI:** Streamlit
-* **LLM:** Google Gemini 3 Flash
-* **Embeddings:** Sentence Transformers (all-MiniLM-L6-v2)
-* **Vector Database:** FAISS
-* **Framework:** LangChain
-* **Programming Language:** Python
+- Python, Streamlit and LangChain 1
+- Google Gemini
+- Sentence Transformers (all-MiniLM-L6-v2) and FAISS
 
----
+## Run it locally
 
-## 📁 Project Structure
-
-```
-mini-rag-gemini
-│
-├── app.py
-├── requirements.txt
-├── .env
-├── data/
-├── vector_store/
-├── utils/
-│   ├── __init__.py
-│   ├── loader.py
-│   ├── chunker.py
-│   ├── embedder.py
-│   └── vector_store.py
-└── README.md
-```
-
----
-
-## ⚙ Installation & Setup
-
-### 1️⃣ Clone Repository
+You need Python 3.10 or newer.
 
 ```bash
-git clone <your-github-repo-url>
+git clone https://github.com/72897/mini-rag-gemini.git
 cd mini-rag-gemini
-```
-
----
-
-### 2️⃣ Create Virtual Environment
-
-#### Windows
-
-```bash
 python -m venv venv
-venv\Scripts\activate
-```
-
-#### Mac/Linux
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
----
-
-### 3️⃣ Install Dependencies
-
-```bash
+venv\Scripts\activate        # Linux and Mac: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
----
-
-## 🔐 Environment Configuration
-
-Create a `.env` file:
-
-```
-GEMINI_API_KEY=your_api_key_here
-```
-
-⚠ Important:
-
-* Never push `.env` to GitHub
-* Keep API keys private
-
----
-
-## ▶ Run Application Locally
-
 ```bash
+cp .env.example .env        # then add your key
 streamlit run app.py
 ```
 
-App runs at:
+Open http://localhost:8501.
 
-```
-http://localhost:8501
-```
+## Settings
 
----
+| Name | Meaning |
+| --- | --- |
+| `GEMINI_API_KEY` | Key from [Google AI Studio](https://aistudio.google.com) |
+| `GEMINI_MODEL` | Model name, optional |
 
-## 🧠 System Architecture
+## How it works
 
-```
-User Query
-     ↓
-Chat History Memory
-     ↓
-FAISS Vector Similarity Search
-     ↓
-Relevant Document Chunks
-     ↓
-Prompt Construction
-     ↓
-Gemini LLM
-     ↓
-Final Answer + Citations
-```
+1. The file is split into overlapping parts (`utils/chunker.py`).
+2. Each part becomes a vector on your computer (`utils/embedder.py`).
+3. FAISS finds the parts closest to the question (`utils/vector_store.py`).
+4. Gemini answers from those parts only (`app.py`).
 
----
+The passages that are found and the question are sent to Google. Do not upload documents that must stay private.
 
-## 📊 How The RAG Pipeline Works
+## Live demo
 
-1. User uploads PDF/TXT document
-2. Document is chunked using RecursiveCharacterTextSplitter
-3. Embeddings are generated using Sentence Transformers
-4. Chunks are stored in FAISS vector database
-5. User query performs semantic similarity search
-6. Retrieved chunks + conversation history sent to Gemini
-7. Gemini generates grounded response with citations
+[mini-rag-gemini on Streamlit](https://mini-rag-gemini-3fabd7ffddttqhb9wdkrfk.streamlit.app/)
 
----
+## Author
 
-## 📌 Index Configuration (Track B Requirement)
-
-### Vector Database Settings
-
-* **Embedding Model:** all-MiniLM-L6-v2
-* **Vector Store:** FAISS (Local)
-* **Chunk Size:** 500 characters
-* **Chunk Overlap:** 100 characters
-* **Top-K Retrieval:** 3 chunks per query
-
----
-
-## 📝 Remarks (Limits, Trade-offs, Future Improvements)
-
-### Current Limitations
-
-* Uses local FAISS instead of cloud vector DB
-* Session memory resets on app reload
-* No authentication layer
-* Single document upload at a time
-
----
-
-### Trade-offs
-
-* Chose FAISS for simplicity and fast local testing
-* Used Gemini Flash model for lower latency
-* Streamlit selected for rapid UI development
-
----
-
-### What I Would Improve Next
-
-* Add reranking using cross-encoder models
-* Implement hybrid search (keyword + vector)
-* Support multi-document indexing
-* Add persistent database storage
-* Implement streaming responses
-* Add user authentication
-
----
-
-## 🎯 Use Cases
-
-* Enterprise document Q&A systems
-* Research assistant tools
-* Knowledge base chatbots
-* Customer support automation
-* Internal document retrieval
-
----
-
-## 👨‍💻 Author
-
-**Kunal Singh**
-Track B — AI Engineer Internship Assessment
+Kunal Singh, [github.com/72897](https://github.com/72897)
