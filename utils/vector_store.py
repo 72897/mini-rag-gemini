@@ -10,6 +10,9 @@ def create_vector_store(chunks, embedding_model):
 
 def load_vector_store(embedding_model):
     if os.path.exists(VECTOR_DB_PATH):
-        return FAISS.load_local(VECTOR_DB_PATH, embedding_model)
+        # Only ever loads the index this app saved itself
+        return FAISS.load_local(
+            VECTOR_DB_PATH, embedding_model, allow_dangerous_deserialization=True
+        )
     else:
         return None

@@ -1,6 +1,7 @@
 import streamlit as st
 import google.generativeai as genai
 from dotenv import load_dotenv
+import hashlib
 import os
 
 from utils.loader import load_document
@@ -12,7 +13,8 @@ from utils.vector_store import create_vector_store
 load_dotenv()
 
 # Gemini Config
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_API_KEY)
 MODEL_NAME = "models/gemini-3-flash-preview"
 model = genai.GenerativeModel(MODEL_NAME)
 
@@ -22,6 +24,20 @@ st.set_page_config(page_title="Mini RAG App", layout="wide")
 st.title("Mini RAG Application (Gemini)")
 st.caption("RAG with Chat History + Context Memory")
 
+if not GEMINI_API_KEY:
+    st.error("GEMINI_API_KEY is not set. Add it to your .env file or app secrets.")
+    st.stop()
+
+
+@st.cache_resource(show_spinner=False)
+def build_vector_db(file_path, file_hash):
+    # file_hash keeps a new file with the same name from reusing the old index
+    chunks = chunk_documents(load_document(file_path))
+    if not chunks:
+        return None
+    return create_vector_store(chunks, get_embedding_model())
+
+
 # Initialize Chat History
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
@@ -30,22 +46,21 @@ uploaded_file = st.file_uploader("Upload PDF or TXT file", type=["pdf", "txt"])
 
 if uploaded_file:
 
-    file_path = f"data/{uploaded_file.name}"
+    os.makedirs("data", exist_ok=True)
+    file_path = os.path.join("data", os.path.basename(uploaded_file.name))
+    file_bytes = uploaded_file.getvalue()
 
     with open(file_path, "wb") as f:
-        f.write(uploaded_file.getbuffer())
+        f.write(file_bytes)
 
     st.success("Document uploaded successfully")
 
-    # Load and chunk document
-    documents = load_document(file_path)
-    chunks = chunk_documents(documents)
-
-    # Create Vector DB
-    embedding_model = get_embedding_model()
-
     with st.spinner("Building vector database..."):
-        db = create_vector_store(chunks, embedding_model)
+        db = build_vector_db(file_path, hashlib.sha256(file_bytes).hexdigest())
+
+    if db is None:
+        st.error("No readable text was found in this document.")
+        st.stop()
 
     st.success("Vector database ready")
 
